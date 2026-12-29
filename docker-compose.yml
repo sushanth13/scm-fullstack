@@ -32,7 +32,9 @@ services:
       retries: 5
 
   backend:
-    build: ./backend
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
     container_name: backend
     ports:
       - "8000:8000"
@@ -42,8 +44,6 @@ services:
     env_file:
       - .env
     environment:
-      MONGO_URL: REDACTED_MONGO_URL
-      DB_NAME: scmxpertlite
       FRONTEND_DIR: /fullstack-app/frontend
     depends_on:
       kafka:

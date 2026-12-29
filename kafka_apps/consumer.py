@@ -14,7 +14,11 @@ consumer = KafkaConsumer(
 
 
 def connect_devices_collection():
-    mongo_url = os.getenv("MONGO_URL", "REDACTED_MONGO_URL")
+    mongo_url = os.getenv("MONGO_URL")
+    if not mongo_url:
+        raise RuntimeError(
+            "MONGO_URL environment variable is required and was not set."
+        )
     db_name = os.getenv("DB_NAME", "scmxpertlite")
 
     while True:

@@ -1,0 +1,21 @@
+# Environment & secrets
+.env
+.env.*
+!.env.example
+!backend/.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+*.so
+.venv/
+venv/
+env/
+
+# Logs
+*.log
+
+# Dependencies & OS
+node_modules/
+.DS_Store
+Thumbs.db
