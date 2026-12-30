@@ -1,6 +1,78 @@
 # SCMXpertLite (`scm-fullstack`)
 
-A full-stack Supply Chain Management & IoT telemetry monitoring platform built with **FastAPI**, **MongoDB** (Motor / PyMongo), **Apache Kafka** (KRaft mode), **Docker Compose**, and a static **HTML/CSS/JS** frontend served through Jinja2.
+A full-stack Supply Chain Management & IoT telemetry monitoring platform I designed, built, and containerized end to end using **FastAPI**, **MongoDB** (Motor / PyMongo), **Apache Kafka** (KRaft mode), **Docker Compose**, and a responsive **HTML/CSS/JS** frontend served through Jinja2.
+
+![SCMXpertLite End-to-End Walkthrough Demo](docs/screenshots/demo.gif)
+
+> *Note: Screenshots and the walkthrough GIF were captured directly from the repository's real `frontend/` pages (with representative sample shipment, user, and sensor telemetry data) and mirror the exact FastAPI routes and `kafka_apps/` log formats so no live database credentials are exposed.*
+
+---
+
+## My Individual Contribution
+
+As the **sole developer and author of this repository** (all 27 commits), I owned the complete lifecycle—from system architecture and backend APIs to Kafka event streaming, RBAC security, frontend UI/UX, Docker orchestration, and documentation:
+
+| Area | What I Designed & Implemented | Key Files |
+| --- | --- | --- |
+| **System Architecture & Unified Serving** | Designed a unified FastAPI + Jinja2 architecture serving both the REST API (`/api/*`) and static HTML/CSS/JS views from a single container, with request-logging middleware, CORS controls, and async lifespan hooks for MongoDB and background tasks. | `backend/app/main.py`, `backend/app/db.py`, `backend/app/config.py` |
+| **Authentication & 3-Tier RBAC** | Built signup/login with **bcrypt** password hashing and signed **HS256 JWT Bearer tokens**, session tracking (`last_login_at`, `last_logout_at`), and a 3-tier role hierarchy (`user`, `admin`, `super_admin`) with role-gated overview and promotion/demotion endpoints. | `backend/app/auth.py`, `backend/app/models.py` |
+| **Shipment Management** | Implemented full shipment creation, listing, and ObjectId lookup backed by Pydantic v2 validation and MongoDB unique indexes on `shipmentNumber`, paired with a 12-field creation form, random device selector, and live status summary cards. | `backend/app/shipments.py`, `frontend/create-shipment.html`, `frontend/shipments.html` |
+| **Kafka Streaming & IoT Telemetry** | Built a decoupled **Producer → Kafka 3.6 (KRaft, no ZooKeeper) → Consumer → MongoDB** pipeline handling retry/reconnect backoff, nested payload flattening, and `Humidity` / `ts` normalization. Also created an async HTTP device simulator, a standalone TCP socket simulator, and backfill utilities for legacy documents. | `kafka_apps/producer.py`, `kafka_apps/consumer.py`, `backend/app/device_stream.py`, `backend/app/device_simulator.py`, `socket_server/server.py`, `backend/device_humidity.py`, `backend/device_timestamps.py` |
+| **Frontend UI/UX & Client Helpers** | Built all 9 frontend pages with cohesive gradient cards, inline SVG iconography, a collapsible persistent sidebar, automatic RBAC navigation visibility, and a shared `api.js` fetch helper that attaches Bearer tokens and handles `401` redirects. | `frontend/*.html`, `frontend/css/*`, `frontend/js/api.js`, `frontend/js/sidebar.js` |
+| **Docker, DevOps & Security Hardening** | Containerized the full stack (Kafka + Backend + Producer + Consumer) with KRaft healthchecks, heap tuning, and multi-service dependency ordering. Removed hardcoded credentials, migrated all config to `pydantic-settings` + `.env.example` templates, and locked down `.gitignore` / `.dockerignore`. | `docker-compose.yml`, `kafka_apps/docker-compose.yml`, `backend/Dockerfile`, `.env.example`, `.gitignore`, `.dockerignore` |
+
+### Key Engineering Challenges I Solved
+- **Decoupling real-time telemetry ingestion:** Moved sensor ingestion out of the request path into dedicated Kafka producer/consumer containers so API latency stays independent of event ingestion, with automatic 5-second reconnect retries on `PyMongoError`.
+- **Handling mixed legacy & nested telemetry schemas:** Normalized inconsistent sensor payloads (seconds vs. milliseconds vs. ISO timestamps, top-level vs. nested `data` objects, and missing `Humidity` fields) inside both `kafka_apps/consumer.py` and `backend/app/device_stream.py`, plus added standalone backfill scripts for older records.
+- **Securing routes and role transitions:** Enforced JWT validation across all protected routers, isolated user-directory visibility and role promotion strictly to `super_admin`, and prevented demotion of configured `ADMIN_EMAILS` accounts from the UI.
+- **Eliminating secret leakage:** Audited and stripped hardcoded credentials from source and Compose files, introducing runtime environment injection and `.env.example` templates with documented rotation guidance.
+
+---
+
+## Screenshots & Demos
+
+### 1. Authentication & Account Profile
+Split-card login and signup pages backed by bcrypt hashing and JWT Bearer authentication (`POST /api/auth/token`, `POST /api/auth/signup`), plus a profile summary view displaying the signed-in user's identity and role.
+
+| Login Page | Signup Page |
+| :---: | :---: |
+| ![Login Page](docs/screenshots/login.png) | ![Signup Page](docs/screenshots/signup.png) |
+
+**My Account** (`account.html`) — displays active profile details, primary contact email, and resolved RBAC role from `GET /api/auth/me`:
+
+![My Account Page](docs/screenshots/account.png)
+
+### 2. Dashboard & Shipment Management
+After signing in, users land on the unified dashboard (`dashboard.html`) with a collapsible sidebar (showing the **Admin** link only for `admin` / `super_admin` roles) and quick navigation to shipment creation and live device telemetry.
+
+![Dashboard Overview](docs/screenshots/dashboard.png)
+
+**Create New Shipment** (`create-shipment.html`) — validated 12-field form connected to `POST /api/shipments/` with route/goods dropdowns and dynamic device ID selection:
+
+![Create New Shipment Form](docs/screenshots/create-shipment.png)
+
+**My Shipments** (`shipments.html`) — summary stat cards (Total, Delivered, Pending, In Transit) paired with the full 12-column shipment tracking table from `GET /api/shipments/`:
+
+![My Shipments Tracker](docs/screenshots/shipments.png)
+
+### 3. Live IoT Device Telemetry & Kafka Streaming Pipeline
+**Device Data Stream** (`device-data.html`) polls `GET /api/device/stream?limit=50` every 4 seconds and renders normalized sensor readings (Battery Level, First Sensor Temperature, Humidity, Route, and UTC-normalized Date):
+
+![Device Data Stream](docs/screenshots/device-data.png)
+
+**Kafka (KRaft) → MongoDB Pipeline** (`kafka_apps/producer.py` & `kafka_apps/consumer.py`) — illustrates the decoupled streaming logs and flow from simulated IoT events into the `sensor_data` topic and MongoDB `devices` collection:
+
+![Kafka Producer and Consumer Pipeline](docs/screenshots/kafka-pipeline.png)
+
+### 4. Admin & Super Admin RBAC Portal
+**Admin Portal** (`admin.html`) — aggregates platform counts, user session timestamps (`last_login_at`, `last_logout_at`), recent shipments, and recent device events. Super admins can promote `user` accounts to limited `admin` or demote them back, while configured privileged accounts stay protected:
+
+![Admin and Super Admin Portal](docs/screenshots/admin.png)
+
+### 5. REST API Surface
+Visual map of all 16 FastAPI endpoints grouped by router (`health & profile`, `auth`, `shipments`, and `device`), showing authorization tiers. When running the backend locally, interactive Swagger UI is served at `http://localhost:8000/docs`:
+
+![SCMXpertLite FastAPI Endpoints](docs/screenshots/api-overview.png)
 
 ---
 
@@ -83,6 +155,8 @@ flowchart LR
 ├── socket_server/
 │   ├── server.py                  # Standalone TCP socket simulator (port 5050)
 │   └── ss.Dockerfile
+├── docs/
+│   └── screenshots/               # UI screenshots, API/Kafka demos, and walkthrough demo.gif
 ├── docker-compose.yml             # Full stack: Kafka + Backend + Producer + Consumer
 ├── .env.example                   # Template for Docker Compose
 ├── .gitignore
